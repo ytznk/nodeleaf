@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f7f6fc">
+<title>Nodeleaf</title><link rel="icon" href="assets/logo.svg?v=4"><link rel="stylesheet" href="style.css?v=24">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/app-192.png">
+</head>
+<body>
+<div id="app">
+  <header class="masthead">
+    <button type="button" class="branding" data-action="home" aria-label="Nodeleaf 메인 페이지" title="메인 페이지"><img src="assets/logo.svg?v=4" alt=""><span>Nodeleaf</span></button>
+    <div class="mast-divider"></div><div class="workspace-name">개인 워크스페이스</div>
+    <div class="mast-spacer"></div>
+    <button class="icon-button" id="theme"></button><div id="save-state" class="save-state"></div><button id="drive" class="drive"></button>
+  </header>
+  <main id="home" class="home" aria-labelledby="home-title">
+    <div class="home-content">
+      <div class="home-heading">
+        <h1 id="home-title" tabindex="-1">내 페이지</h1>
+        <button class="soft home-find" data-action="find">전체 검색</button><button class="primary home-add" data-action="new-page">새 페이지</button>
+      </div>
+      <div class="phone-start"><button id="read-board" class="soft">프로젝트 파일 보기</button><button id="phone-help" class="soft">모바일 사용법</button></div>
+      <div id="home-pages" class="home-pages"></div>
+    </div>
+  </main>
+  <nav id="menus" hidden class="menubar" aria-label="메뉴"></nav>
+  <div class="toolbar" aria-label="편집 도구" hidden>
+    <div id="history" class="toolgroup"></div><div id="modes" class="toolgroup"></div>
+    <div id="typography" class="toolgroup"></div><div id="text-align" class="toolgroup" role="group" aria-label="텍스트 정렬"></div><div id="align-tools" class="toolgroup" role="group" aria-label="노드 위치 정렬"></div>
+    <div class="mast-spacer"></div><button id="snap" class="snap"></button><button id="arrange" class="drive" data-action="arrange" title="선택한 노드 자동 정리 (2개 이상)"></button>
+  </div>
+  <div class="layout" hidden>
+    <aside id="left" class="sidebar left">
+      <div class="panel-heading"><span>페이지</span><button id="add-page" class="icon-button" title="페이지 추가" aria-label="페이지 추가"></button></div>
+      <div id="pages" class="pages"></div>
+      <div class="panel-heading node-heading"><span>노드 추가</span></div>
+      <div id="add-nodes" class="add-nodes"></div>
+      <div class="sidebar-footer"><button data-action="links" id="show-links"></button><button id="help"></button></div>
+    </aside>
+    <main class="center">
+      <nav id="tabs" class="tabs" aria-label="페이지 탭"></nav>
+      <section id="canvas" class="canvas" aria-label="마인드맵 캔버스" tabindex="0">
+        <div class="canvas-top"><span id="board-title"></span><span id="board-count"></span></div>
+        <button type="button" id="focus-view" class="focus-toggle" data-action="focus-view" aria-pressed="false">집중 보기</button>
+        <div id="world" class="world"><svg id="wires" class="wires" aria-label="노드 연결선"></svg><div id="nodes"></div><div id="guides"></div></div>
+        <div id="selection-box" aria-hidden="true" hidden></div>
+        <div id="empty" class="empty" hidden><strong>새 마인드맵을 시작하세요</strong><button class="primary" data-add="memo">첫 메모 추가</button></div>
+        <div id="minimap" class="minimap" title="클릭하여 캔버스 이동"></div>
+        <div id="zoom" class="zoom"></div>
+      </section>
+    </main>
+    <aside id="inspector" class="sidebar inspector"></aside>
+  </div>
+  <nav id="phone-bar" aria-label="모바일 도구"></nav>
+  <footer id="status" class="status" hidden></footer>
+</div>
+<div id="popover" class="popover" hidden></div>
+<dialog id="dialog"></dialog>
+<input type="file" id="image-file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden>
+<input type="file" id="doc-file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden>
+<input type="file" id="read-file" accept=".json,application/json" hidden>
+<input type="file" id="import-file" accept=".json,application/json" hidden>
+<script type="module" src="app.js?v=24"></script>
+</body></html>

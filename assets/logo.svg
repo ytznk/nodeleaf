@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="stem" gradientUnits="userSpaceOnUse" x1="12" y1="14" x2="10" y2="58">
+      <stop stop-color="#5031c7"/>
+      <stop offset=".6" stop-color="#7850f6"/>
+      <stop offset="1" stop-color="#a87cff"/>
+    </linearGradient>
+    <linearGradient id="leaf" gradientUnits="userSpaceOnUse" x1="59" y1="5" x2="48" y2="49">
+      <stop stop-color="#c095ff"/>
+      <stop offset=".5" stop-color="#9760fa"/>
+      <stop offset="1" stop-color="#6132cf"/>
+    </linearGradient>
+    <linearGradient id="branch" gradientUnits="userSpaceOnUse" x1="6" y1="6" x2="56" y2="57">
+      <stop stop-color="#be8aff"/>
+      <stop offset=".53" stop-color="#9259f6"/>
+      <stop offset="1" stop-color="#653df0"/>
+    </linearGradient>
+  </defs>
+  <path stroke="url(#stem)" d="M12 13v38" stroke-width="14" stroke-linecap="round"/>
+  <path fill="url(#leaf)" d="M43 51V25C43 12 50 5 62 5v5c0 8-2 13-5 16v25Z"/>
+  <path stroke="url(#branch)" d="M12 13l38 38" stroke-width="14"/>
+  <g fill="url(#branch)">
+    <circle cx="12" cy="13" r="8.5"/>
+    <circle cx="50" cy="51" r="8.5"/>
+  </g>
+  <g fill="#faf5ff">
+    <circle cx="12" cy="13" r="3.6"/>
+    <circle cx="50" cy="51" r="3.6"/>
+  </g>
+</svg>

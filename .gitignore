@@ -1,0 +1,4 @@
+Nodeleaf.project.json
+Backups/
+*.project.json
+.env*
