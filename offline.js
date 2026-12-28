@@ -1,13 +1,13 @@
 const prefix='nodeleaf-shell-'
-const cacheName=prefix+'24'
+const cacheName=prefix+'25'
 const scope=self.registration.scope
 const shell=new URL('./',scope).href
 const assets=[
   './manifest.webmanifest','./assets/app-192.png','./assets/app-512.png',
-  './app.js?v=24',
+  './app.js?v=25','./backups.js?v=25','./viewer.js?v=25',
   './motion.js?v=23',
   './light.js?v=21',
-  './style.css?v=24',
+  './style.css?v=25',
   './layout.js?v=12',
   './model.js?v=23',
   './storage.js?v=8',

@@ -1,3 +1,5 @@
+import {mountViewer} from './viewer.js?v=25'
+import {capture,dayKey,getBackup,labels,listBackups,mirrorBackup,pruneBackups} from './backups.js?v=25'
 import {createMotion} from './motion.js?v=23'
 import {describeLink,parseLinks,withRange} from './links.js?v=14'
 import {layoutSelection} from './layout.js?v=12'
@@ -26,8 +28,8 @@ let wheelZoom
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const views=new Map(), closedTabsByProject=new Map()
 let homeOpen=true, focusView=false
-const phone=matchMedia('(max-width: 680px)')
-const cards=()=>phone.matches&&!focusView&&!canvas.classList.contains('phone-map')
+const phone=matchMedia('(max-width: 680px), (pointer: coarse) and (max-width: 1400px), (hover: none) and (any-pointer: coarse)')
+$('#app').hidden=phone.matches
 const editorPanels=$$('#menus, .toolbar, .layout, #status')
 
 const activePage=()=>project.pages.find(p=>p.id===pageId)??project.pages[0]
@@ -59,6 +61,7 @@ function updateLocal() {
   localWrite=putAll([['project',project],['binding',bindingState()]]).then(()=>{
     if(ticket!==localTicket)return
     localError=''
+    lastSaved=Date.now()
     localSaving=false
     renderSave()
   },error=>{
@@ -70,6 +73,7 @@ function updateLocal() {
   return localWrite
 }
 function persist() {
+  if(phone.matches)return
   project.updated=Date.now()
   project.revision=uid()
   pendingSave=project.revision
@@ -127,10 +131,10 @@ function renderSave() {
   else if(connection&&pendingSave)cloud='동기화 대기'
   else if(connection?.type==='folder')cloud='Drive 폴더에 저장됨'
   else if(google)cloud='Drive 동기화됨'
-  const status=cloud?`${local} · ${cloud}`:local
+  const status=backupIssue?'백업 확인 필요':cloud?`${local} · ${cloud}`:local
   const detail=connection?.type==='folder'?'Google Drive 데스크톱 앱이 파일을 클라우드에 동기화합니다.':''
-  const message=[status,localError||syncProblem,detail].filter(Boolean).join(' — ')
-  $('#save-state').innerHTML=`${icon(localError||conflict||syncProblem?'help':'cloud')}<span>${html(status)}</span>`
+  const message=[status,backupIssue,lastSaved?stamp(lastSaved):null,localError||syncProblem,detail].filter(Boolean).join(' — ')
+  $('#save-state').innerHTML=`${icon(localError||conflict||syncProblem?'help':'cloud')}<span>${html(status)}${lastSaved&&!phone.matches&&!localSaving&&!localError?' · '+new Date(lastSaved).toTimeString().slice(0,5):''}</span>`
   $('#save-state').title=message
   $('#drive').innerHTML=`${icon('drive')} Google Drive ${icon('chevron')}`
 }
@@ -492,19 +496,24 @@ $('#wires').addEventListener('pointerout',stopWireHover)
 function renderWires() {
   stopWireHover()
   motion.settleNow()
-  const defs=[], paths=[], byId=new Map(activePage().nodes.map(n=>[n.id,n]))
-  for(const edge of activePage().edges){
+  $('#wires').innerHTML=wireMarkup(activePage())+'<g id="wire-draft" aria-hidden="true"></g>'
+  renderWirePreview()
+}
+function wireMarkup(page,preview=false){
+  const prefix=preview?'read-':''
+  const defs=[], paths=[], byId=new Map(page.nodes.map(n=>[n.id,n]))
+  for(const edge of page.edges){
     const from=byId.get(edge.from), to=byId.get(edge.to)
     if(!from||!to)continue
     const a=endpoint(from,edge.fromSide),b=endpoint(to,edge.toSide)
-    const d=curve(a,b), c1=nodeColour(from)[1], c2=nodeColour(to)[1], active=selectedEdges.has(edge.id)
-    defs.push(`<linearGradient id="g-${edge.id}" gradientUnits="userSpaceOnUse" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"><stop stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`)
-    for(const [key,colour] of [['start',c1],['end',c2]]) if(edge.arrow===key||edge.arrow==='both')defs.push(`<marker id="${key}-${edge.id}" markerUnits="userSpaceOnUse" markerWidth="20" markerHeight="18" viewBox="0 0 20 18" refX="24" refY="9" orient="auto-start-reverse" overflow="visible"><path d="M 2 2 L 17 9 L 2 16 L 5 9 Z" fill="${colour}" stroke="${colour}" stroke-width="1.25" stroke-linejoin="round"/></marker>`)
-    const arrows=['start','end'].filter(key=>edge.arrow===key||edge.arrow==='both').map(key=>`marker-${key}="url(#${key}-${edge.id})"`).join(' ')
-    paths.push(`<path class="wire-visible ${active?'selected':''}" data-edge-line="${edge.id}" d="${d}" fill="none" stroke="url(#g-${edge.id})" ${arrows}/><path class="wire-hit" data-edge="${edge.id}" tabindex="0" role="button" aria-label="${attr(from.title)}에서 ${attr(to.title)} 연결" d="${d}" fill="none" stroke="transparent" stroke-width="14"/>`)
+    const d=curve(a,b), c1=nodeColour(from)[1], c2=nodeColour(to)[1], active=!preview&&selectedEdges.has(edge.id)
+    defs.push(`<linearGradient id="g-${prefix}${edge.id}" gradientUnits="userSpaceOnUse" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"><stop stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`)
+    for(const [key,colour] of [['start',c1],['end',c2]]) if(edge.arrow===key||edge.arrow==='both')defs.push(`<marker id="${key}-${prefix}${edge.id}" markerUnits="userSpaceOnUse" markerWidth="20" markerHeight="18" viewBox="0 0 20 18" refX="24" refY="9" orient="auto-start-reverse" overflow="visible"><path d="M 2 2 L 17 9 L 2 16 L 5 9 Z" fill="${colour}" stroke="${colour}" stroke-width="1.25" stroke-linejoin="round"/></marker>`)
+    const arrows=['start','end'].filter(key=>edge.arrow===key||edge.arrow==='both').map(key=>`marker-${key}="url(#${key}-${prefix}${edge.id})"`).join(' ')
+    paths.push(`<path class="wire-visible ${active?'selected':''}" data-edge-line="${prefix}${edge.id}" d="${d}" fill="none" stroke="url(#g-${prefix}${edge.id})" ${arrows}/>`)
+    if(!preview)paths.push(`<path class="wire-hit" data-edge="${prefix}${edge.id}" tabindex="0" role="button" aria-label="${attr(from.title)}에서 ${attr(to.title)} 연결" d="${d}" fill="none" stroke="transparent" stroke-width="14"/>`)
   }
-  $('#wires').innerHTML=`<defs>${defs.join('')}</defs>${paths.join('')}<g id="wire-draft" aria-hidden="true"></g>`
-  renderWirePreview()
+  return `<defs>${defs.join('')}</defs>${paths.join('')}`
 }
 // The cursor moves far more often than the graph changes. Keep the animated
 // paths alive and update only their geometry during a connection gesture.
@@ -731,7 +740,7 @@ function closePopover(keepBranch=false) {
   }
 }
 const menus={
-  '파일':[['새 페이지','new-page'],['프로젝트 가져오기','import'],['프로젝트 내보내기','export'],['Google Drive','drive']],
+  '파일':[['백업 및 복원','backups'],['새 페이지','new-page'],['프로젝트 가져오기','import'],['프로젝트 내보내기','export'],['Google Drive','drive']],
   '편집':[['실행 취소','undo','Ctrl+Z'],['다시 실행','redo','Ctrl+Shift+Z'],['선택 복제','duplicate','Ctrl+D'],['선택 삭제','remove','Delete']],
   '노드':Object.entries(kinds).map(([type,kind])=>[`${kind.label} 추가`,`add-${type}`,kind.key]),
   '보기':[['전체 검색','find','Ctrl+F'],['링크 모아보기','links'],['선택 자동 정리','arrange'],['전체 노드 보기','fit','F'],['집중 보기','focus-view','Shift+F'],['실제 크기','zoom-reset'],['자석 정렬 전환','snap'],['애니메이션','motion'],['속성 패널 전환','inspector']],
@@ -896,7 +905,6 @@ function addNode(type,props={},replace,origin,point) {
       pan={x:canvas.clientWidth/2-(node.x+node.w/2)*zoom,y:canvas.clientHeight/2-(node.y+node.h/2)*zoom}
     }
   })
-  if(cards())scrollToCard(node.id)
   if(added.length)motion.connect(added,origin.sources)
   if(!attachKind(node))$('[data-node="'+node.id+'"] .node-title')?.select()
 }
@@ -1039,11 +1047,7 @@ function addLinkGroup(items,origin,point){
   })
   if(added.length)motion.connect(added,origin.sources)
 }
-function scrollToCard(id){
-  $('[data-node="'+id+'"]')?.scrollIntoView({block:'center',inline:'nearest'})
-}
 function centerNodes(nodes){
-  if(cards()){scrollToCard(nodes[0].id);return}
   stopWheelZoom()
   const x=Math.min(...nodes.map(n=>n.x)),y=Math.min(...nodes.map(n=>n.y))
   const w=Math.max(...nodes.map(n=>n.x+n.w))-x,h=Math.max(...nodes.map(n=>n.y+n.h))-y
@@ -1159,10 +1163,159 @@ function duplicate() {
   if(!selected.size)return
   commit(()=>{selected=cloneNodes(mark().map(getNode).filter(Boolean),32);selectedEdges.clear()})
 }
-function download() {
-  const blob=new Blob([JSON.stringify(project,null,2)],{type:'application/json'})
+let lastSaved=0,backupIssue='',dailyDone='',dailyRunning=false,replacing=false
+const stamp=time=>new Date(time).toLocaleString('ko-KR',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})
+const folder=()=>connection?.type==='folder'&&!needsChoice&&!conflict?connection.handle:null
+function reportBackup(error){
+  const message=error?.name==='QuotaExceededError'?'백업 저장 공간이 부족해요. 프로젝트를 내보내세요.':error.message||'백업을 확인하세요.'
+  if(backupIssue!==message)toast(message)
+  backupIssue=message
+  renderSave()
+}
+async function backupNow(kind){
+  const handle=folder()
+  const [row]=await capture([[kind,copy(project)]])
+  await mirrorBackup(row,handle)
+  backupIssue=''
+  renderSave()
+}
+async function dailyBackup(){
+  if(phone.matches)return
+  if(!project||localError||dailyRunning||replacing||needsChoice||conflict||pointer)return
+  const handle=folder()
+  const key=dayKey()+':'+project.id+':'+(handle?connection.backupScope:'browser')
+  if(dailyDone===key)return
+  dailyRunning=true
+  try{
+    const [row]=await capture([['daily',copy(project),key]])
+    await mirrorBackup(row,handle)
+    await pruneBackups(handle)
+    dailyDone=key
+    backupIssue=''
+    renderSave()
+  }catch(error){reportBackup(error)}
+  finally{dailyRunning=false}
+}
+async function protectConflict(){
+  const remote=conflict?.remote?.project
+  const items=[['local',copy(project),'local:'+versionOf({project})]]
+  if(remote)items.push(['remote',copy(remote),'remote:'+versionOf(conflict.remote)])
+  // Never transfer an unchosen local board into a newly linked folder.
+  await capture(items)
+}
+function conflictDetected(remote){
+  conflict={remote}
+  needsChoice=true
+  protectConflict().catch(reportBackup)
+}
+async function resolveVersion(useRemote){
+  const choice=conflict
+  const current=await readRemote(connection)
+  if(!choice||versionOf(current)!==versionOf(choice.remote)){
+    conflictDetected(current)
+    throw new Error('Drive 파일이 바뀌었어요. 두 버전을 다시 확인하세요.')
+  }
+  await protectConflict()
+  if(useRemote){
+    if(!current)throw new Error('Drive 파일이 없습니다.')
+    loadRemote(current)
+  }else{
+    lastRemote=versionOf(current)
+    uploadingRevision=null
+  }
+  conflict=null;needsChoice=false;syncProblem=''
+  if(useRemote){await localWrite;await saveBinding();renderSave();dailyBackup()}
+  else{persist();await sync()}
+}
+async function replaceBoard(next,kind,button){
+  function warn(message){
+    const notice=dialog.querySelector('.backup-warning')||document.createElement('p')
+    notice.className='backup-warning'
+    notice.setAttribute('role','alert')
+    notice.textContent=message
+    button.parentElement?.before(notice)
+  }
+  if(replacing||syncRunning||needsChoice||conflict||localError){
+    warn('저장 상태와 Drive 버전 선택을 먼저 확인해 주세요.')
+    return
+  }
+  replacing=true
+  button.disabled=true
+  const old=project,revision=project.revision
+  try{
+    await backupNow(kind)
+    if(!dialog.open||!button.isConnected||project!==old||revision!==project.revision)return
+    dialog.close()
+    commit(()=>{
+      project=next;pageId=next.pages[0].id;selected.clear();selectedEdges.clear()
+      pendingSource=null;views.clear();fit()
+    })
+    await localWrite
+    if(localError)throw new Error('이 기기에 저장하지 못했어요. 이전 보드는 백업에 남아 있어요.')
+    toast(kind==='restore'?'백업을 복원했어요.':'프로젝트를 가져왔어요.')
+  }catch(error){reportBackup(error);if(dialog.open)warn(error.message)}
+  finally{button.disabled=false;replacing=false;dailyBackup()}
+}
+function previewBackup(snapshot,caption){
+  showReader(snapshot,caption)
+  const reader=$('.reader')
+  reader.insertAdjacentHTML('afterend',`<div class="dialog-actions"><button class="soft" data-action="backups">목록</button><button class="soft" id="backup-download">JSON 저장</button><button class="primary" id="backup-restore">복원…</button></div>`)
+  $('#backup-download').onclick=()=>download(snapshot,'Nodeleaf-'+dayKey(snapshot.updated)+'.json')
+  $('#backup-restore').onclick=()=>{
+    openDialog('프로젝트 전체 복원',`<p>${html(caption)} · ${snapshot.pages.length}개 페이지</p><p>현재 보드를 먼저 백업하고 모든 페이지를 교체합니다. ${connection?'연결된 Drive에도 복원한 내용이 동기화됩니다.':''}</p><div class="dialog-actions"><button id="backup-back" class="soft">취소</button><button class="primary" id="restore-confirm">백업 후 복원</button></div>`)
+    $('#backup-back').onclick=()=>previewBackup(snapshot,caption)
+    $('#restore-confirm').onclick=e=>replaceBoard(snapshot,'restore',e.currentTarget)
+  }
+}
+async function backups(){
+  openDialog('백업 및 복원',`<section class="history-panel">
+    <div class="history-top"><div><strong>최근 30일</strong><small>마지막 기기 저장 · ${lastSaved?stamp(lastSaved):'확인 중'}</small></div><button class="primary" id="backup-now">지금 백업</button></div>
+    <p>앱을 연 날 첫 사용 시 기기에 자동 백업합니다. ${folder()?'연결된 Nodeleaf/Backups 폴더에도 복사합니다.':'브라우저 데이터를 지우기 전에 JSON을 따로 저장하세요.'} 충돌본은 이 기기에만 보관합니다.</p>
+    <div role="status" id="backup-notice"></div>
+    <div id="backup-list"></div>
+    <label class="soft backup-open">백업 JSON 열기<input type="file" accept=".json,application/json" id="backup-file" hidden></label></section>`)
+  const list=$('#backup-list'),notice=$('#backup-notice')
+  async function refresh(){
+    try{
+      const rows=await listBackups()
+      list.innerHTML=rows.map((r,i)=>`<button data-snapshot="${i}"><div><strong>${labels[r.kind]} · ${html(stamp(r.time))}</strong><small>${html(r.title)} · 페이지 ${r.pages}개 · 노드 ${r.nodes}개</small></div><span>${r.mirrored?'폴더 사본 저장':'이 기기'} ›</span></button>`).join('')||'<p>아직 백업이 없어요.</p>'
+      list.onclick=async e=>{
+        const target=e.target.closest('[data-snapshot]')
+        if(!target)return
+        const row=rows[target.dataset.snapshot]
+        try{
+          const snapshot=normalize(await getBackup(row.id))
+          if(list.isConnected&&dialog.open)previewBackup(snapshot,labels[row.kind]+' · '+stamp(row.time))
+        }catch{notice.textContent='백업을 열 수 없어요. 폴더 사본을 확인하세요.'}
+      }
+    }catch(e){notice.textContent=e.message}
+  }
+  $('#backup-file').onchange=async e=>{
+    const file=e.target.files[0]
+    if(!file)return
+    try{
+      const data=JSON.parse(await file.text())
+      if(!data.pages?.every(p=>Array.isArray(p.nodes)&&Array.isArray(p.edges)))throw new Error()
+      const snapshot=normalize(data)
+      if(list.isConnected&&dialog.open)previewBackup(snapshot,file.name)
+    }catch{notice.textContent='올바른 Nodeleaf 백업 파일을 선택하세요.'}
+  }
+  $('#backup-now').onclick=async e=>{
+    const btn=e.currentTarget
+    btn.disabled=true
+    notice.textContent='저장 중…'
+    try{await backupNow('manual');notice.textContent='백업을 저장했어요.'}
+    catch(error){reportBackup(error);notice.textContent=backupIssue}
+    finally{btn.disabled=false;await refresh()}
+  }
+  notice.textContent=backupIssue
+  await refresh()
+}
+
+function download(data=project,filename='Nodeleaf.project.json') {
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'})
   const url=URL.createObjectURL(blob)
-  const link=Object.assign(document.createElement('a'),{href:url,download:'Nodeleaf.project.json'})
+  const link=Object.assign(document.createElement('a'),{href:url,download:filename})
   link.click()
   setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
@@ -1186,8 +1339,9 @@ function loadRemote(remote) {
   fit();render()
 }
 async function sync() {
+  if(phone.matches)return
   if(localSaving)await localWrite
-  if(!connection||syncRunning||conflict||pointer||localSaving||localError)return
+  if(!connection||syncRunning||conflict||pointer||localSaving||localError||replacing)return
   if(connection.type==='google'&&!navigator.onLine){renderSave();return}
   if(!backendReady(connection)){
     syncProblem='Google Drive에 다시 로그인해 주세요.'
@@ -1199,12 +1353,12 @@ async function sync() {
   renderSave()
   try {
     const remote=await readRemote(binding), current=versionOf(remote)
-    if(binding!==connection||pointer)return
+    if(phone.matches||binding!==connection||pointer)return
     if(!remote&&lastRemote){
       throw new Error('기존 프로젝트 파일을 확인할 수 없어 이 PC의 편집 내용을 보관하고 다시 시도합니다.')
     }
     if(needsChoice){
-      conflict={remote}
+      conflictDetected(remote)
       syncProblem='동기화할 버전을 선택해 주세요.'
       return
     }
@@ -1214,7 +1368,7 @@ async function sync() {
         uploadingRevision=null
         if(pendingSave===current)pendingSave=null
       }else if(pendingSave){
-        conflict={remote}
+        conflictDetected(remote)
         needsChoice=true
         syncProblem='다른 기기의 버전과 충돌했습니다.'
         await saveBinding()
@@ -1230,6 +1384,7 @@ async function sync() {
       const snapshot=copy(project)
       uploadingRevision=snapshot.revision
       await saveBinding()
+      if(phone.matches)return
       await writeRemote(binding,snapshot,remote)
       const saved=await readRemote(binding)
       if(versionOf(saved)!==snapshot.revision)throw new DriveConflictError()
@@ -1240,6 +1395,7 @@ async function sync() {
     }
     syncProblem=''
     await saveBinding()
+    dailyBackup()
   }catch(error){
     syncProblem=error.message
     if(error instanceof DriveConflictError){
@@ -1258,13 +1414,14 @@ async function bind(binding) {
   const remote=await readRemote(binding)
   if(remote)normalize(remote.project)
   connection=binding
+  if(folder())binding.backupScope=uid()
   syncProblem='';conflict=null;needsChoice=false;uploadingRevision=null
   lastRemote=versionOf(remote)
   if(!remote){persist()}
   else if(versionOf(remote)===project.revision){pendingSave=null}
   else{
     needsChoice=true
-    conflict={remote}
+    conflictDetected(remote)
     syncProblem='기존 Drive 프로젝트와 현재 브라우저 프로젝트 중 사용할 버전을 골라 주세요.'
   }
   await saveBinding()
@@ -1305,13 +1462,8 @@ function driveDialog(message='') {
   })
   run('#sync-now',sync)
   run('#disconnect',async()=>{connection=null;conflict=null;needsChoice=false;lastRemote=null;uploadingRevision=null;syncProblem='';forgetToken();await saveBinding();renderSave()})
-  run('#choose-remote',async()=>{loadRemote(conflict.remote);conflict=null;needsChoice=false;syncProblem='';await saveBinding();renderSave()})
-  run('#choose-local',async()=>{
-    lastRemote=versionOf(conflict.remote)
-    uploadingRevision=null
-    conflict=null;needsChoice=false;syncProblem=''
-    persist();await sync()
-  })
+  run('#choose-remote',()=>resolveVersion(true))
+  run('#choose-local',()=>resolveVersion(false))
 }
 
 function colourChange(index,vivid) {
@@ -1357,7 +1509,7 @@ function setFormat(key,value) {
 }
 const actions={
   undo:()=>travelHistory('undo'),redo:()=>travelHistory('redo'),
-  find:()=>searchBoard(),links:()=>searchBoard('link'),home:showHome,'new-page':pageAdd,duplicate,remove:removeSelected,export:download,import:()=>$('#import-file').click(),drive:()=>driveDialog(),
+  backups,find:()=>searchBoard(),links:()=>searchBoard('link'),home:showHome,'new-page':pageAdd,duplicate,remove:removeSelected,export:download,import:()=>$('#import-file').click(),drive:()=>driveDialog(),
   'close-dialog':()=>dialog.close(),
   select:()=>{mode='select';renderTools()},hand:()=>{mode='hand';renderTools()},
   snap:()=>{snap=!snap;renderTools()},inspector:()=>{inspectorOpen=!inspectorOpen;$('#inspector').classList.toggle('manual-hide',!$('#inspector').classList.contains('manual-hide')&&innerWidth>840);renderInspector()},
@@ -1379,6 +1531,7 @@ const actions={
   'focus-view':toggleFocusView,fit:()=>fit(),'zoom-in':()=>zoomAt(zoom*1.2),'zoom-out':()=>zoomAt(zoom/1.2),'zoom-reset':()=>zoomAt(1),help,
 }
 document.addEventListener('click',event=>{
+  if(phone.matches)return
   if(!project)return
   if(suppressCanvasClick&&event.target.closest('#canvas'))return
   const t=event.target.closest('button,[data-edge]')
@@ -1386,7 +1539,6 @@ document.addEventListener('click',event=>{
   const d=t.dataset
   if(d.palette){paintMenu(t,d.palette);return}
   if(d.paint){paintText(d.paint,Number(d.index));return}
-  if(t.id==='phone-more'||t.id==='phone-toggle')return
   if(d.menu){openPopover(t,menuContent(menus[d.menu]));return}
   if(d.label){
     chooseNode(d.label)
@@ -1397,7 +1549,6 @@ document.addEventListener('click',event=>{
   if(!popover.hidden&&!t.closest('#popover')){closePopover();pendingSource=null}
   if(d.textAlign){alignText(d.textAlign);return}
   if(d.action){
-    if(t.closest('.phone-actions'))dialog.close()
     closePopover(d.action.startsWith('add-'))
     if(d.action==='motion'){
       motion.setPreference(d.motion)
@@ -1529,8 +1680,8 @@ $('#import-file').addEventListener('change',async e=>{
   if(!file)return
   try{
     const imported=normalize(JSON.parse(await file.text()))
-    openDialog('프로젝트 가져오기',`<p>페이지 ${imported.pages.length}개를 불러옵니다. 가져오면 현재 프로젝트가 교체됩니다.</p><div class="dialog-actions"><button class="soft" data-action="export">현재 프로젝트 내보내기</button><button class="primary" id="apply-import">가져오기</button></div>`)
-    $('#apply-import').onclick=()=>{dialog.close();commit(()=>{project=imported;pageId=imported.pages[0].id;selected=new Set();selectedEdges.clear();pendingSource=null;views.clear();fit()})}
+    openDialog('프로젝트 가져오기',`<p>페이지 ${imported.pages.length}개를 불러옵니다. 현재 보드를 먼저 백업하고 전체 프로젝트를 교체합니다.</p><div class="dialog-actions"><button class="soft" data-action="export">현재 프로젝트 내보내기</button><button class="primary" id="apply-import">가져오기</button></div>`)
+    $('#apply-import').onclick=e=>replaceBoard(imported,'import',e.currentTarget)
   }catch(error){toast(error instanceof SyntaxError?'JSON 프로젝트 파일을 읽지 못했습니다.':error.message)}
 })
 canvas.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files')||e.dataTransfer.types.includes('text/uri-list')||(!isField(e.target)&&e.dataTransfer.types.includes('text/plain'))){e.preventDefault();e.dataTransfer.dropEffect='copy'}})
@@ -1554,12 +1705,12 @@ canvas.addEventListener('drop',async e=>{
   }
 })
 document.addEventListener('paste',e=>{
+  if(phone.matches)return
   if(homeOpen||isField(e.target)||dialog.open)return
   const url=pastedLinks(e.clipboardData)
   if(parseLinks(url).rows.length){e.preventDefault();linkDialog(null,null,url)}
 })
 canvas.addEventListener('wheel',e=>{
-  if(cards())return
   if(e.target.closest('.node-body')&&!e.ctrlKey&&!e.metaKey)return
   e.preventDefault()
   if(pointer)return
@@ -1654,7 +1805,6 @@ function paintDrag(nodes,gx,gy,now) {
   }else{renderWires();drawMinimap()}
 }
 canvas.addEventListener('pointerdown',e=>{
-  if(cards())return
   if(pointer||![0,1].includes(e.button)||e.target.closest('.canvas-top,.zoom,.minimap,.empty,.focus-toggle'))return
   motion.reset()
   if(pendingSource)closePopover()
@@ -1889,6 +2039,7 @@ canvas.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.matches('.wire-hit'))chooseEdge(e.target.dataset.edge,e.shiftKey)
 })
 document.addEventListener('keydown',e=>{
+  if(phone.matches)return
   if(!project||dialog.open)return
   if(!pointer&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'&&!isField(e.target)){
     e.preventDefault();searchBoard();return
@@ -1940,50 +2091,16 @@ document.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>{if(e.key===' ')space=false})
 window.addEventListener('blur',()=>{space=false})
 
-function phoneTools(){
-  const toggle=cards()?['nodes','지도']:['list','목록']
-  $('#phone-bar').innerHTML=`<button data-action="find"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>검색</button>
-    <button data-add="memo">${icon('note')}메모</button>
-    <button data-add="todo">${icon('square')}할 일</button>
-    <button id="phone-toggle">${icon(toggle[0])}${toggle[1]}</button>
-    <button id="phone-more">${icon('plus')}더보기</button>`
-  $('#phone-toggle').onclick=()=>{
-    finishEdit();closePopover();motion.reset();canvas.scrollTop=0
-    canvas.classList.toggle('phone-map')
-    phoneTools()
-    if(cards()){if(picked())scrollToCard(picked().id)}
-    else if(picked())centerNodes([picked()])
-    else fit()
-  }
-  $('#phone-more').onclick=()=>openDialog('도구',`<div class="phone-actions">${menuContent([...menus['편집'].slice(0,2),...menus['노드'],['프로젝트 내보내기','export'],['선택 삭제','remove']])}</div>`)
+function readCard(n){
+  const body=taskKind(n)?n.tasks.map(t=>`<div>${t.done?'☑':'☐'} ${richText(t,n.bold)}</div>`).join(''):
+    n.type==='image'&&n.asset?`<img loading="lazy" src="${attr(n.asset)}" alt="${attr(n.assetName)}">`:
+    n.type==='doc'&&n.asset?`<a href="${attr(n.asset)}" download="${attr(n.assetName)}">PDF 내려받기</a>`:
+    n.type==='link'&&n.url?originalLink(n,html(n.linkName||'원본 열기')):n.type==='doc'?html(n.docText):richText(n,n.bold)
+  return `<strong>${html(n.title)}</strong><div class="rich" style="text-align:${textAlignment(n)};font-weight:${n.bold?700:400};font-style:${n.italic?'italic':'normal'}">${body}</div>`
 }
-canvas.addEventListener('focusin',e=>{
-  const id=e.target.closest('.node')?.dataset.node
-  if(cards()&&id&&!selected.has(id))chooseNode(id)
-})
-canvas.addEventListener('click',e=>{
-  const id=e.target.closest('.node')?.dataset.node
-  if(cards()&&id&&!selected.has(id))chooseNode(id)
-})
-phone.addEventListener('change',()=>{
-  canvas.scrollTop=0
-  phoneTools()
-  if(!homeOpen){renderSave();fit()}
-})
-$('#phone-help').onclick=()=>openDialog('모바일 사용법',`
-  <p><strong>홈 화면에 추가</strong><br>iPhone은 Safari의 공유 메뉴에서, Android는 Chrome의 ⋮ 메뉴에서 ‘홈 화면에 추가’를 선택하세요. 추가한 아이콘으로 처음 열 때는 인터넷 연결이 필요해요.</p>
-  <p><strong>PC 보드 읽기</strong><br>‘프로젝트 파일 보기’에서 파일 앱이나 Drive에 저장한 Nodeleaf.project.json을 선택하세요. 파일이 안 보이면 먼저 휴대폰에 다운로드하세요. 최신 내용은 파일을 다시 열어 확인하세요.</p>
-  <p><strong>내 페이지 편집</strong><br>목록에서 글자를 눌러 수정하고 지도에서 연결을 확인하세요. 연결을 별도로 설정하지 않으면 이 기기에만 저장돼요. 더보기에서 프로젝트를 내보낼 수 있어요.</p>`)
-$('#read-board').onclick=()=>$('#read-file').click()
-// Keep a phone snapshot separate from the editable project and sync binding.
-$('#read-file').onchange=async e=>{
-  const file=e.target.files[0]
-  e.target.value=''
-  if(!file)return
-  try{
-    const snapshot=normalize(JSON.parse(await file.text()))
+function showReader(snapshot,caption){
     openDialog('프로젝트 파일 보기',`<div class="reader">
-      <small>읽기 전용 · ${html(file.name)}</small>
+      <small>읽기 전용 · ${html(caption)}</small>
       <select aria-label="페이지 선택">${snapshot.pages.map((p,i)=>`<option value="${i}">${html(p.name)}</option>`).join('')}</select>
       <input type="search" placeholder="이 페이지에서 검색" aria-label="이 페이지에서 검색">
       <div class="read-cards"></div></div>`)
@@ -1991,21 +2108,15 @@ $('#read-file').onchange=async e=>{
     function refresh(){
       const q=query.value.toLowerCase().trim()
       list.innerHTML=snapshot.pages[pages.value].nodes.filter(n=>[n.title,n.text,n.docText,n.linkName,n.url,n.assetName,...n.tasks.map(t=>t.text)].some(t=>t?.toLowerCase().includes(q))).map(n=>{
-        const body=taskKind(n)?n.tasks.map(t=>`<div>${t.done?'☑':'☐'} ${richText(t,n.bold)}</div>`).join(''):
-          n.type==='image'&&n.asset?`<img loading="lazy" src="${attr(n.asset)}" alt="${attr(n.assetName)}">`:
-          n.type==='doc'&&n.asset?`<a href="${attr(n.asset)}" download="${attr(n.assetName)}">PDF 내려받기</a>`:
-          n.type==='link'&&n.url?originalLink(n,html(n.linkName||'원본 열기')):n.type==='doc'?html(n.docText):richText(n,n.bold)
-        return `<article style="border-color:${nodeColour(n)[1]}"><strong>${html(n.title)}</strong><div class="rich" style="text-align:${textAlignment(n)};font-weight:${n.bold?700:400}">${body}</div></article>`
+        return `<article style="border-color:${nodeColour(n)[1]}">${readCard(n)}</article>`
       }).join('')||'<p>표시할 노드가 없어요.</p>'
       list.scrollTop=0
     }
     pages.onchange=()=>{query.value='';refresh()}
     query.oninput=refresh
     refresh()
-  }catch{openDialog('열 수 없는 파일','<p>Nodeleaf 프로젝트 JSON 파일을 선택하세요.</p>')}
 }
 async function init() {
-  phoneTools()
   $('#menus').innerHTML=Object.keys(menus).map(name=>`<button data-menu="${name}">${name}</button>`).join('')
   $('.home-add').insertAdjacentHTML('afterbegin',icon('plus'))
   $('#add-page').innerHTML=icon('plus')
@@ -2015,21 +2126,40 @@ async function init() {
   try {
     const saved=await get('project')
     const binding=await get('binding')
-    if(saved)project=normalize(saved)
+    if(saved){project=normalize(saved);lastSaved=project.updated}
     if(binding){
       ;({connection,lastRemote,pendingSave,uploadingRevision,needsChoice=false}=binding)
+      if(connection?.type==='folder')connection.backupScope??=uid()
       pendingSave=project?.revision&&project.revision!==lastRemote?project.revision:null
       if(connection?.type==='google'&&!backendReady(connection))syncProblem='Google Drive에 다시 로그인해 주세요.'
     }
   }catch(error){localError=error.message}
-  if(!project){project=await initialProject($('#starter-image')?.content);updateLocal()}
+  if(!project){project=await initialProject($('#starter-image')?.content);if(!phone.matches)updateLocal()}
   pageId=project.pages[0].id
   if(activePage().nodes.some(n=>n.id==='hub'))selected=new Set(['hub'])
   setHome(true)
   setFocusView(false)
   render()
   layoutInitialized=true
-  if(connection)sync()
+  let unmount
+  function adapt(){
+    if(phone.matches){
+      if(dialog.open)dialog.close()
+      closePopover()
+      $('#app').hidden=true
+      unmount=mountViewer(project,{bounds,wireMarkup,readCard,html,nodeColour,motion})
+    }else{
+      unmount?.()
+      $('#app').hidden=false
+      if(!homeOpen)fit()
+      dailyBackup()
+      if(connection)sync()
+    }
+  }
+  phone.addEventListener('change',adapt)
+  adapt()
+  setInterval(()=>{if(document.visibilityState==='visible')dailyBackup()},60000)
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')dailyBackup()})
   setInterval(()=>{if(document.visibilityState==='visible'&&connection)sync()},15000)
   window.addEventListener('focus',()=>{if(connection)sync()})
   window.addEventListener('online',()=>{renderSave();if(connection)sync()})

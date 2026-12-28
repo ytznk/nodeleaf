@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f7f6fc">
-<title>Nodeleaf</title><link rel="icon" href="assets/logo.svg?v=4"><link rel="stylesheet" href="style.css?v=24">
+<title>Nodeleaf</title><link rel="icon" href="assets/logo.svg?v=4"><link rel="stylesheet" href="style.css?v=25">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/app-192.png">
 </head>
 <body>
@@ -12,15 +12,14 @@
     <button type="button" class="branding" data-action="home" aria-label="Nodeleaf 메인 페이지" title="메인 페이지"><img src="assets/logo.svg?v=4" alt=""><span>Nodeleaf</span></button>
     <div class="mast-divider"></div><div class="workspace-name">개인 워크스페이스</div>
     <div class="mast-spacer"></div>
-    <button class="icon-button" id="theme"></button><div id="save-state" class="save-state"></div><button id="drive" class="drive"></button>
+    <button class="icon-button" id="theme"></button><button id="save-state" class="save-state" data-action="backups" aria-label="저장 상태 및 백업"></button><button id="drive" class="drive"></button>
   </header>
   <main id="home" class="home" aria-labelledby="home-title">
     <div class="home-content">
       <div class="home-heading">
         <h1 id="home-title" tabindex="-1">내 페이지</h1>
-        <button class="soft home-find" data-action="find">전체 검색</button><button class="primary home-add" data-action="new-page">새 페이지</button>
+        <button class="soft home-backup" data-action="backups">백업</button><button class="soft home-find" data-action="find">전체 검색</button><button class="primary home-add" data-action="new-page">새 페이지</button>
       </div>
-      <div class="phone-start"><button id="read-board" class="soft">프로젝트 파일 보기</button><button id="phone-help" class="soft">모바일 사용법</button></div>
       <div id="home-pages" class="home-pages"></div>
     </div>
   </main>
@@ -52,14 +51,12 @@
     </main>
     <aside id="inspector" class="sidebar inspector"></aside>
   </div>
-  <nav id="phone-bar" aria-label="모바일 도구"></nav>
   <footer id="status" class="status" hidden></footer>
 </div>
 <div id="popover" class="popover" hidden></div>
 <dialog id="dialog"></dialog>
 <input type="file" id="image-file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden>
 <input type="file" id="doc-file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden>
-<input type="file" id="read-file" accept=".json,application/json" hidden>
 <input type="file" id="import-file" accept=".json,application/json" hidden>
-<script type="module" src="app.js?v=24"></script>
+<script type="module" src="app.js?v=25"></script>
 </body></html>
